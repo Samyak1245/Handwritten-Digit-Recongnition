@@ -1,0 +1,72 @@
+import numpy as np
+import base64
+import re
+from io import BytesIO
+from PIL import Image, ImageOps
+from flask import Flask, request, jsonify, render_template
+import tensorflow as tf
+from tensorflow import keras
+
+app = Flask(__name__)
+
+MODEL_PATH = "mnist_cnn_model.keras"
+model = None
+
+def load_model():
+    global model
+    try:
+        model = keras.models.load_model(MODEL_PATH)
+        print(f"Model loaded from {MODEL_PATH}")
+    except Exception as e:
+        print(f"Error loading model: {e}")
+        print("Run train_model.py first to generate the model file.")
+
+def preprocess_image(image_data: str) -> np.ndarray:
+    image_data = re.sub(r"^data:image\/[a-zA-Z]+;base64,", "", image_data)
+    image_bytes = base64.b64decode(image_data)
+
+    img = Image.open(BytesIO(image_bytes)).convert("L")
+    # img = ImageOps.invert(img)
+    img = img.resize((28, 28), Image.LANCZOS)
+
+    img_array = np.array(img, dtype="float32") / 255.0
+    img_array = np.expand_dims(img_array, axis=(0, -1))
+    return img_array
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+@app.route("/predict", methods=["POST"])
+def predict():
+    if model is None:
+        return jsonify({"error": "Model not loaded. Run train_model.py first."}), 500
+
+    data = request.get_json()
+    if not data or "image" not in data:
+        return jsonify({"error": "No image data provided."}), 400
+
+    try:
+        img_array = preprocess_image(data["image"])
+        predictions = model.predict(img_array, verbose=0)[0]
+
+        digit       = int(np.argmax(predictions))
+        confidence  = float(np.max(predictions)) * 100
+        all_probs   = {str(i): round(float(predictions[i]) * 100, 2) for i in range(10)}
+
+        return jsonify({
+            "digit":      digit,
+            "confidence": round(confidence, 2),
+            "all_probs":  all_probs,
+        })
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/health")
+def health():
+    return jsonify({"status": "ok", "model_loaded": model is not None})
+
+if __name__ == "__main__":
+    load_model()
+    app.run(debug=True, host="0.0.0.0", port=5000)
