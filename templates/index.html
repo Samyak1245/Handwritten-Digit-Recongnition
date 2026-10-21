@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Handwritten Digit Recognizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0a0a0f;
+      --surface:  #12121a;
+      --border:   #1e1e2e;
+      --accent:   #7c3aed;
+      --accent2:  #06b6d4;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --success:  #10b981;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header .badge {
+      display: inline-block;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      color: var(--accent2);
+      border: 1px solid var(--accent2);
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      margin-bottom: 1rem;
+      opacity: 0.8;
+    }
+
+    header h1 {
+      font-family: 'Space Mono', monospace;
+      font-size: clamp(1.6rem, 4vw, 2.4rem);
+      font-weight: 700;
+      background: linear-gradient(135deg, #a78bfa, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2;
+    }
+
+    header p {
+      margin-top: 0.5rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      width: 100%;
+      max-width: 820px;
+    }
+
+    @media (max-width: 640px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.5rem;
+    }
+
+    .card-title {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+    }
+
+    /* Canvas */
+    .canvas-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    #canvas {
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      cursor: crosshair;
+      background: #000;
+      touch-action: none;
+      transition: border-color 0.2s;
+    }
+
+    #canvas:hover { border-color: var(--accent); }
+
+    .btn-row {
+      display: flex;
+      gap: 0.75rem;
+      width: 100%;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 0.65rem 1rem;
+      border-radius: 10px;
+      border: none;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover { opacity: 0.85; }
+
+    .btn-secondary {
+      background: var(--border);
+      color: var(--muted);
+    }
+
+    .btn-secondary:hover { color: var(--text); }
+
+    /* Result */
+    .result-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .big-digit {
+      font-family: 'Space Mono', monospace;
+      font-size: 7rem;
+      font-weight: 700;
+      text-align: center;
+      line-height: 1;
+      background: linear-gradient(135deg, #a78bfa, #06b6d4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      min-height: 112px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+
+    .confidence-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+    }
+
+    .confidence-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .confidence-bar-track {
+      flex: 1;
+      height: 6px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .confidence-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 999px;
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+
+    .confidence-value {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--accent2);
+      min-width: 3.5rem;
+      text-align: right;
+    }
+
+    /* Probability bars */
+    .prob-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+
+    .prob-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .prob-track {
+      width: 100%;
+      height: 50px;
+      background: var(--border);
+      border-radius: 6px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .prob-fill {
+      width: 100%;
+      background: var(--border);
+      border-radius: 6px;
+      transition: height 0.4s ease, background 0.3s;
+      height: 0%;
+    }
+
+    .prob-fill.active {
+      background: linear-gradient(180deg, var(--accent2), var(--accent));
+    }
+
+    .prob-digit-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .status-msg {
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 0.5rem;
+      min-height: 1.2em;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      opacity: 0.6;
+      font-style: italic;
+    }
+
+    .full-width { grid-column: 1 / -1; }
+
+    footer {
+      margin-top: 2rem;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--muted);
+      opacity: 0.5;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="badge">CNN · MNIST · TensorFlow</div>
+  <h1>Handwritten Digit<br>Recognizer</h1>
+  <p>Draw a digit (0–9) and let the CNN identify it</p>
+</header>
+
+<div class="main-grid">
+
+  <!-- Drawing Canvas -->
+  <div class="card">
+    <div class="card-title">✏️ Draw Here</div>
+    <div class="canvas-wrapper">
+      <canvas id="canvas" width="280" height="280"></canvas>
+      <p class="hint">Draw slowly and fill the box</p>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="predict()">Predict</button>
+        <button class="btn btn-secondary" onclick="clearCanvas()">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div class="card result-card">
+    <div class="card-title">🤖 Prediction</div>
+    <div class="big-digit" id="resultDigit">?</div>
+    <div class="confidence-row">
+      <span class="confidence-label">Confidence</span>
+      <div class="confidence-bar-track">
+        <div class="confidence-bar-fill" id="confBar"></div>
+      </div>
+      <span class="confidence-value" id="confValue">—</span>
+    </div>
+    <div class="status-msg" id="statusMsg">Draw a digit and press Predict</div>
+  </div>
+
+  <!-- Probability Bars -->
+  <div class="card full-width">
+    <div class="card-title">📊 Class Probabilities</div>
+    <div class="prob-grid" id="probGrid">
+    </div>
+  </div>
+
+</div>
+
+<footer>YCCE Nagpur · AIML Summer Internship · CNN on MNIST</footer>
+
+<script>
+  const canvas  = document.getElementById("canvas");
+  const ctx     = canvas.getContext("2d");
+  let drawing   = false;
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, 280, 280);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth   = 18;
+  ctx.lineCap     = "round";
+  ctx.lineJoin    = "round";
+
+  function getPos(e) {
+    const r = canvas.getBoundingClientRect();
+    const src = e.touches ? e.touches[0] : e;
+    return { x: src.clientX - r.left, y: src.clientY - r.top };
+  }
+
+  canvas.addEventListener("mousedown",  e => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+  canvas.addEventListener("mousemove",  e => { if (!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+  canvas.addEventListener("mouseup",    () => drawing = false);
+  canvas.addEventListener("mouseleave", () => drawing = false);
+
+  canvas.addEventListener("touchstart",  e => { e.preventDefault(); drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+  canvas.addEventListener("touchmove",   e => { e.preventDefault(); if (!drawing) return; const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+  canvas.addEventListener("touchend",    () => drawing = false);
+
+  function clearCanvas() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, 280, 280);
+    document.getElementById("resultDigit").textContent = "?";
+    document.getElementById("confBar").style.width = "0%";
+    document.getElementById("confValue").textContent = "—";
+    document.getElementById("statusMsg").textContent = "Draw a digit and press Predict";
+    resetProbBars();
+  }
+
+  function buildProbGrid() {
+    const grid = document.getElementById("probGrid");
+    grid.innerHTML = "";
+    for (let i = 0; i < 10; i++) {
+      grid.innerHTML += `
+        <div class="prob-item">
+          <div class="prob-track">
+            <div class="prob-fill" id="pb${i}"></div>
+          </div>
+          <span class="prob-digit-label">${i}</span>
+        </div>`;
+    }
+  }
+
+  function resetProbBars() {
+    for (let i = 0; i < 10; i++) {
+      const el = document.getElementById(`pb${i}`);
+      if (el) { el.style.height = "0%"; el.classList.remove("active"); }
+    }
+  }
+
+  async function predict() {
+    const imageData = canvas.toDataURL("image/png");
+    document.getElementById("statusMsg").textContent = "Analyzing…";
+    document.getElementById("resultDigit").textContent = "…";
+
+    try {
+      const resp = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: imageData }),
+      });
+
+      const data = await resp.json();
+
+      if (data.error) {
+        document.getElementById("statusMsg").textContent = "Error: " + data.error;
+        return;
+      }
+
+      document.getElementById("resultDigit").textContent = data.digit;
+      document.getElementById("confBar").style.width    = data.confidence + "%";
+      document.getElementById("confValue").textContent   = data.confidence.toFixed(1) + "%";
+      document.getElementById("statusMsg").textContent   =
+        data.confidence > 85 ? "High confidence ✓" :
+        data.confidence > 60 ? "Moderate confidence" : "Low confidence — try redrawing";
+
+      resetProbBars();
+      for (let i = 0; i < 10; i++) {
+        const el = document.getElementById(`pb${i}`);
+        if (el) {
+          el.style.height = data.all_probs[String(i)] + "%";
+          if (i === data.digit) el.classList.add("active");
+        }
+      }
+
+    } catch (err) {
+      document.getElementById("statusMsg").textContent = "Connection error. Is Flask running?";
+    }
+  }
+
+  buildProbGrid();
+</script>
+</body>
+</html>
