@@ -2,8 +2,6 @@
 
 A real-time handwritten digit recognition web app built using a **Convolutional Neural Network (CNN)** trained on the **MNIST dataset** (70,000 handwritten digit images).
 
-> **Project:** AIML Summer Internship — Codec Technologies  
-> **Author:** Samyak Pusate | YCCE Nagpur, Computer Technology
 
 ---
 
